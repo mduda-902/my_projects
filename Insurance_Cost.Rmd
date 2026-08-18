@@ -1,0 +1,141 @@
+---
+title: "Insurance_Cost"
+output:
+  html_document:
+    df_print: paged
+date: "2026-08-10"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(readr)
+library(zoo)
+library(ggplot2)
+library(tidyr)
+library(dplyr)
+```
+
+```{r}
+ins_cost <- read.csv('insurance.csv')
+head(ins_cost)
+
+ggplot(data = ins_cost, mapping = aes(x = age, y = charges)) +
+  geom_point()
+
+ggplot(data = ins_cost, mapping = aes(x = age, y = log10(charges))) +
+  geom_point()
+```
+
+-The plot shows three clusters of points with a general upward trend. Most of the points are within the lowest cluster. The highest concentration of points appears to be in the lowest cluster. The distinct clusters could suggest that additional variables are important for explaining variation in medical charges.
+
+```{r}
+model1 <- lm(charges ~ age, data = ins_cost)
+
+summary(model1)
+plot(model1, 1)
+
+data_point <- data.frame(age = 30)
+predict(model1, data_point)
+```
+
+-After adding the first variable (age) into the linear regression model, the upward trend in the data is captured. That is for each one-year increase in age, medical charges are expected to increase by \$258. The p-value for the age coefficient is 2e-16. Providing strong evidence that, statistically, age is significantly associated with medical charges. However, the scatter plot suggests that a simple linear relationship does not fully capture the variation in the data. The R-squared value is only 0.09, indicating that only 9% of the medical charge variation can be explained by age. Implying other factors may be more useful in predicting an individuals medical costs. The residual plot supports this, as the model fits the lowest group of medical charges well, but has larger residuals for observations with higher charges.
+
+```{r}
+model2 <- lm(charges ~ age + bmi, data = ins_cost)
+
+summary(model2)
+plot(model2, 1)
+
+ins_cost %>%
+  select(charges, age, bmi) %>%
+  cor() %>%
+  round(2)
+
+data_point2 <- data.frame(
+  age = c(30, 30),
+  bmi = c(20, 30)
+)
+predict(model2, data_point2)
+```
+
+-The second model becomes a multiple linear regression by adding body mass index (BMI) to age. The resulting model indicates that both variables have a positive association with estimated medical charge estimates. Holding BMI constant, for every one-year increase in age, medical charges are expected to increase by 242. Also, holding age constant, for every one-unit increase in BMI, medical charges are expected to increase by 333. The p-value for the age coefficient is 2e-16, and the p-value for BMI is 1.28e-10. Both variables are statistically significant, providing strong evidence that age and BMI are associated with medical charges. The adjusted R-squared increased from 0.09 in the first model to 0.116 in the second model. However, that result suggests that only 11.6% of the variation in medical charges data can be explained by those two variables. Indicating that there are likely other important explanatory variables that are missing from the model. The residual plot supports this conclusion, which shows that the model does not fit the observations for the relatively high clusters. When looking at the correlation between the variables, charges has a weak positive correlation (0.3 for age, 0.2 for BMI) with the explanatory variables, and the explanatory variables have a weak correlation (0.11) with each other. The weak correlation between the explanatory variables suggests that there is relatively little linear relationship between age and BMI.
+
+```{r}
+model3 <- lm(charges ~ age + bmi + children, data = ins_cost)
+
+summary(model3)
+plot(model3, 1)
+
+ins_cost %>%
+  select(charges, age, bmi, children) %>%
+  cor() %>%
+  round(2)
+
+data_point3 <- data.frame(
+  age = c(30, 30),
+  bmi = c(20, 20),
+  children = c(0, 2)
+)
+predict(model3, data_point3)
+```
+
+Children is the next variable added to the model with age and BMI. The model predicts that, holding age and BMI constant, medical charges are expected to increase by approximately 543 for each additional dependent. The p-value for the coefficient is 0.0357, which is statistically significant at the 5% level, providing evidence that the number of children is associated with medical charges after accounting for age and BMI. Age and BMI are also still statistically significant. The adjusted R-squared value is 0.118, indicating approximately 11.8% of the variation in medical charges is explained by age, BMI, and children. The correlations among, age, BMI, and children are all relatively weak (\<= 0.11), suggesting little linear association among the explanatory variables. The residual plot shows that the model continues to underestimates many of the higher medical charges, due to the noticeably large positive residuals. The plot suggests that additional variables may be important in explaining the variation in medical charges.
+
+```{r}
+ins_cost$is_smoker <- ifelse(ins_cost$smoker == "yes", 1, 0)
+model4 <- lm(charges ~ age + bmi + children + is_smoker, data = ins_cost)
+
+summary(model4)
+plot(model4, 1)
+
+data_point4 <- data.frame(
+  age = c(30, 30),
+  bmi = c(20, 20),
+  children = c(0, 0),
+  is_smoker = c(0, 1)
+)
+predict(model4, data_point4)
+```
+
+The next variable added to the model is binary: whether the individual is a smoker. The model suggests that by holding age, BMI, and children constant, individuals who smoke are expected to have medical charges approximately 23,811 higher, than individuals who do not smoke. The p-value for each coefficient is statistically significant. Suggesting that there is evidence that the variables age, BMI, children, and being a smoker are associated with variation in medical charges. The adjusted R-squared value increased to 0.749, indicating that 74.9% of the variation in medical charges can be explained by the four variables. Suggesting that smoking status accounts for a large amount of the variation in medical charges that was not explained in the prior models. The residual plot shows that the model explains much more of the data. However, some observations still have relatively large residuals. Indicating that the additional variables may help explain the remaining variation in medical charges.
+
+```{r}
+ins_cost$is_male <- ifelse(ins_cost$sex == "male", 1, 0)
+
+model5 <- lm(charges ~ age + bmi + children + is_smoker + is_male, data = ins_cost)
+
+summary(model5)
+plot(model5, 1)
+
+ins_cost %>%
+  select(charges, age, bmi, children, is_smoker, is_male) %>%
+  cor() %>%
+  round(2)
+```
+
+The data set includes the sex of each individual. The next model adds a binary variable indicating whether the individual is male. The p-values for age, BMI, children, and smoking status remain statistically significant. However, the variable indicating whether the individual is male is not statistically significant at the conventional levels. Additionally, the adjusted R-squared value does not improve after adding the variable. Therefore, there is insufficient evidence that sex is associated with variation in medical charges. The variable will be omitted from the model.
+
+```{r}
+ins_cost$southwest <- ifelse(ins_cost$region == "southwest", 1, 0)
+ins_cost$northwest <- ifelse(ins_cost$region == "northwest", 1, 0)
+ins_cost$northeast <- ifelse(ins_cost$region == "northeast", 1, 0)
+
+model6 <- lm(charges ~ age + bmi + children + is_smoker + southwest + northwest + northeast, data = ins_cost)
+
+summary(model6)
+plot(model6, 1)
+```
+
+Another variable included in the data set is region, where each individual is located in one of the four regions: northwest, northeast, southwest, southeast. I created a binary variable for three of the four regions: southwest, northwest, and northeast. The model predicts that, keeping age, BMI, children, and smoking status constant, individuals residing in the Northeast are expected to have medical charges approximately 1034.36 higher than those residing in the southeast. In addition, the adjusted R-squared value with the regional variables increase to 0.7496. Meaning 74.96% of the variation in medical charges can be explained by age, BMI, children, smoker status, and the regional variables. The residual plot looks similar to the model with age, BMI, children, and smoker status. Suggesting that adding the regional variable does not substantially improve the model's fit. The remaining unexplained variation could be due to additional variables not included in the data set or to individual circumstances that are not captured by the available data.
+
+```{r}
+final_model <- lm(charges ~ age + bmi + children + is_smoker, data = ins_cost)
+
+summary(final_model)
+plot(final_model, 1)
+```
+
+The final model is model four, where medical charges are explained by the variables age, BMI, children, and smoker status. Adding the additional available data variables (sex and region) was either insignificant or had little effect in improving the model. The chosen model provides statistically significant variables without over-fitting. As stated before, the remaining unexplained variation could be due to additional variables not included in the data set or to individual circumstances that are not captured by the available data.
